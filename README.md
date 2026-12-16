@@ -155,7 +155,7 @@ npm run build -w client
 - [Inventory rules](docs/inventory-rules.md)
 
 ## Known limitations
-- Tokens are stored in `sessionStorage` (more exposed to XSS than httpOnly cookies) and remain valid for up to one hour after an account is disabled.
+- Tokens are stored in `sessionStorage` (more exposed to XSS than httpOnly cookies). A disabled or deleted account is rejected on its next API request, because `requireAuth` checks `users.is_active` on every request; the token itself still expires after one hour.
 - The UI does not yet support changing passwords or disabling users.
 - SQLite is suited to one warehouse and one server. Multiple warehouses or servers require PostgreSQL.
 - Category names are case-sensitive.
