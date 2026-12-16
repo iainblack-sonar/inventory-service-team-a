@@ -119,7 +119,9 @@ describe('products', () => {
   it('GET /:id returns soft-deleted products the same way PATCH does', async () => {
     const id = addProduct(ctx.db, { sku: 'GONE', isActive: 0 });
     const res = await request(ctx.app).get(`/api/products/${id}`).set('Authorization', staff);
-    expect(res.status).toBe(200);
+    const patched = await request(ctx.app).patch(`/api/products/${id}`).set('Authorization', admin).send({ name: 'Renamed' });
+    expect(patched.status).toBe(200);
+    expect(res.status).toBe(patched.status);
     expect(res.body).toMatchObject({ id, is_active: 0 });
   });
 });

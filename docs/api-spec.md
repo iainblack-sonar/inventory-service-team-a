@@ -244,7 +244,7 @@ Paginated list endpoints accept `page` (default `1`) and `limit` (default `20`, 
 
 ---
 
-### 10. GET /api/products/:id
+### 9a. GET /api/products/:id
 * **Method**: `GET`
 * **Access**: Staff+
 * **Path Parameters**:
@@ -268,7 +268,7 @@ Paginated list endpoints accept `page` (default `1`) and `limit` (default `20`, 
 
 ---
 
-### 11. POST /api/products/:id/movements
+### 10. POST /api/products/:id/movements
 * **Method**: `POST`
 * **Access**: Staff+ (the `ADJUST` type is reserved for Admin)
 * **Headers**:
@@ -307,7 +307,7 @@ Paginated list endpoints accept `page` (default `1`) and `limit` (default `20`, 
 
 ---
 
-### 12. GET /api/products/:id/movements
+### 11. GET /api/products/:id/movements
 * **Method**: `GET`
 * **Access**: Staff+
 * **Query Parameters**:
@@ -336,7 +336,7 @@ Paginated list endpoints accept `page` (default `1`) and `limit` (default `20`, 
 
 ---
 
-### 13. GET /api/movements
+### 12. GET /api/movements
 * **Method**: `GET`
 * **Access**: Staff+
 * **Query Parameters**:
