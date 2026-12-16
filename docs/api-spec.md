@@ -244,6 +244,30 @@ Paginated list endpoints accept `page` (default `1`) and `limit` (default `20`, 
 
 ---
 
+### 9a. GET /api/products/:id
+* **Method**: `GET`
+* **Access**: Staff+
+* **Path Parameters**:
+  * `id` (number): Positive integer product ID
+* **Note**: Returns the product whether or not it is active, as `PATCH /api/products/:id` does.
+* **Successful Response (200 OK)**:
+  ```json
+  {
+    "id": 2,
+    "sku": "MOUSE-001",
+    "name": "Wireless mouse",
+    "category_id": 3,
+    "quantity": 2,
+    "min_quantity": 5,
+    "is_active": 1,
+    "created_at": "2026-10-27 09:00:00",
+    "updated_at": "2026-10-27 09:00:00"
+  }
+  ```
+* **Possible Error Codes**: `400` (invalid `id`), `401`, `403`, `404` (no product with that `id`)
+
+---
+
 ### 10. POST /api/products/:id/movements
 * **Method**: `POST`
 * **Access**: Staff+ (the `ADJUST` type is reserved for Admin)
