@@ -3,6 +3,7 @@ import type Database from 'better-sqlite3';
 import { createProductsRepo } from './products.repo';
 import { createProductSchema, listProductsQuerySchema, patchProductSchema, productIdSchema } from './products.schema';
 import { requireAuth, requireRole } from '../auth/auth.middleware';
+import { AppError } from '../../middleware/errors';
 
 export function productsRouter(db: Database.Database) {
   const repo = createProductsRepo(db);
@@ -11,6 +12,13 @@ export function productsRouter(db: Database.Database) {
 
   // Declare the fixed route before /:id.
   router.get('/low-stock', (_req, res) => res.json(repo.lowStock()));
+
+  router.get('/:id', requireRole('staff', 'admin'), (req, res) => {
+    const { id } = productIdSchema.parse(req.params);
+    const product = repo.findById(id);
+    if (!product) throw new AppError('NOT_FOUND');
+    res.json(product);
+  });
 
   router.get('/', (req, res) => {
     const query = listProductsQuerySchema.parse(req.query);

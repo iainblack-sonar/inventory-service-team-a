@@ -84,4 +84,42 @@ describe('products', () => {
     expect((await request(ctx.app).get('/api/products/low-stock').set('Authorization', staff)).body).toHaveLength(1);
     expect((await request(ctx.app).get('/api/products').set('Authorization', staff).query({ low_stock: 'true' })).status).toBe(400);
   });
+
+  it('GET /:id returns a product for staff and admin', async () => {
+    const id = addProduct(ctx.db, { sku: 'ONE', name: 'One', min: 2 });
+    for (const auth of [staff, admin]) {
+      const res = await request(ctx.app).get(`/api/products/${id}`).set('Authorization', auth);
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({ id, sku: 'ONE', name: 'One', quantity: 0, min_quantity: 2, is_active: 1 });
+      expect(res.body).toHaveProperty('created_at');
+      expect(res.body).toHaveProperty('updated_at');
+    }
+  });
+
+  it('GET /:id returns 404 NOT_FOUND for a well-formed ID that does not exist', async () => {
+    const res = await request(ctx.app).get('/api/products/999').set('Authorization', staff);
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual({ error: 'NOT_FOUND' });
+  });
+
+  it('GET /:id returns 400 VALIDATION for IDs productIdSchema rejects', async () => {
+    for (const id of ['abc', '0', '-1', '1.5']) {
+      const res = await request(ctx.app).get(`/api/products/${id}`).set('Authorization', staff);
+      expect(res.status).toBe(400);
+      expect(res.body).toEqual({ error: 'VALIDATION' });
+    }
+  });
+
+  it('GET /:id requires authentication', async () => {
+    const id = addProduct(ctx.db, { sku: 'NOAUTH' });
+    const res = await request(ctx.app).get(`/api/products/${id}`);
+    expect(res.status).toBe(401);
+  });
+
+  it('GET /:id returns soft-deleted products the same way PATCH does', async () => {
+    const id = addProduct(ctx.db, { sku: 'GONE', isActive: 0 });
+    const res = await request(ctx.app).get(`/api/products/${id}`).set('Authorization', staff);
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ id, is_active: 0 });
+  });
 });
