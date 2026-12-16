@@ -114,6 +114,40 @@ describe('disabled or deleted users', () => {
     }
   });
 
+  it('active user gets a normal response on each POST route', async () => {
+    const productId = addProduct(ctx.db);
+    const admin = authHeader('admin', idOf('admin@demo.com'));
+    const staff = authHeader('staff', idOf('staff@demo.com'));
+    const cases: Array<{ path: string; header: string; body: object; status: number; idempotencyKey?: string }> = [
+      { path: '/api/categories', header: admin, body: { name: 'Laptop' }, status: 201 },
+      {
+        path: '/api/products',
+        header: admin,
+        body: { sku: 'NEW-1', name: 'New product', min_quantity: 0 },
+        status: 201,
+      },
+      {
+        path: `/api/products/${productId}/movements`,
+        header: staff,
+        body: { type: 'IN', quantity: 5 },
+        status: 201,
+        idempotencyKey: 'active-user-post-1',
+      },
+      {
+        path: '/api/users',
+        header: admin,
+        body: { email: 'post-new@demo.com', name: 'Post New', password: 'Demo@12345', role: 'staff' },
+        status: 201,
+      },
+    ];
+    for (const c of cases) {
+      let req = request(ctx.app).post(c.path).set('Authorization', c.header);
+      if (c.idempotencyKey) req = req.set('Idempotency-Key', c.idempotencyKey);
+      const res = await req.send(c.body);
+      expect(res.status, c.path).toBe(c.status);
+    }
+  });
+
   it('token issued, then user disabled → 401 on the next request', async () => {
     const id = addUser(ctx.db, { email: 'later-off@demo.com', role: 'staff' });
     const header = authHeader('staff', id);
