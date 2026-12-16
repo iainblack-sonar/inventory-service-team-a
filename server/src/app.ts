@@ -15,6 +15,7 @@ import { join } from 'node:path';
 /** Accept a database externally so tests can use SQLite :memory:. Do not call listen here. */
 export function createApp(db: Database.Database, opts: { staticDir?: string } = {}) {
   const app = express();
+  app.locals.db = db; // requireAuth reads the user status from here on every request.
   if (process.env.NODE_ENV === 'production') app.set('trust proxy', 1);
 
   app.use(helmet());

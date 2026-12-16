@@ -1,7 +1,7 @@
 import request from 'supertest';
 import jwt from 'jsonwebtoken';
 import { describe, it, expect, beforeEach } from 'vitest';
-import { makeApp, addUser, authHeader } from './helpers';
+import { makeApp, addUser, addProduct, authHeader } from './helpers';
 
 let ctx: ReturnType<typeof makeApp>;
 
@@ -14,6 +14,23 @@ beforeEach(() => {
 
 const login = (email: string, password = 'Demo@12345') =>
   request(ctx.app).post('/api/auth/login').send({ email, password });
+
+const idOf = (email: string) =>
+  (ctx.db.prepare('SELECT id FROM users WHERE email = ?').get(email) as { id: number }).id;
+
+/** Every protected route mounted under /api. */
+const protectedRoutes: Array<['get' | 'post', string]> = [
+  ['get', '/api/categories'],
+  ['post', '/api/categories'],
+  ['get', '/api/products'],
+  ['get', '/api/products/low-stock'],
+  ['post', '/api/products'],
+  ['get', '/api/dashboard/summary'],
+  ['get', '/api/movements'],
+  ['get', '/api/products/1/movements'],
+  ['post', '/api/products/1/movements'],
+  ['post', '/api/users'],
+];
 
 describe('login', () => {
   it('valid credentials → 200 with token and role', async () => {
@@ -76,6 +93,81 @@ describe('requireAuth / requireRole', () => {
       .send({ name: 'Laptop' });
     expect(res.status).toBe(403);
     expect(res.body).toEqual({ error: 'FORBIDDEN' });
+  });
+});
+
+describe('disabled or deleted users', () => {
+  it.each(protectedRoutes)('%s %s with a valid token of a disabled user → 401 UNAUTHORIZED', async (method, path) => {
+    const id = addUser(ctx.db, { email: 'disabled-admin@demo.com', role: 'admin', isActive: 0 });
+    const res = await request(ctx.app)[method](path).set('Authorization', authHeader('admin', id));
+    expect(res.status).toBe(401);
+    expect(res.body).toEqual({ error: 'UNAUTHORIZED' });
+  });
+
+  it('active user gets a normal response on each GET route', async () => {
+    const productId = addProduct(ctx.db);
+    const header = authHeader('staff', idOf('staff@demo.com'));
+    const getRoutes = protectedRoutes.filter(([m]) => m === 'get').map(([, p]) => p.replace('/1/', `/${productId}/`));
+    for (const path of getRoutes) {
+      const res = await request(ctx.app).get(path).set('Authorization', header);
+      expect(res.status, path).toBe(200);
+    }
+  });
+
+  it('active user gets a normal response on each POST route', async () => {
+    const productId = addProduct(ctx.db);
+    const admin = authHeader('admin', idOf('admin@demo.com'));
+    const staff = authHeader('staff', idOf('staff@demo.com'));
+    const cases: Array<{ path: string; header: string; body: object; status: number; idempotencyKey?: string }> = [
+      { path: '/api/categories', header: admin, body: { name: 'Laptop' }, status: 201 },
+      {
+        path: '/api/products',
+        header: admin,
+        body: { sku: 'NEW-1', name: 'New product', min_quantity: 0 },
+        status: 201,
+      },
+      {
+        path: `/api/products/${productId}/movements`,
+        header: staff,
+        body: { type: 'IN', quantity: 5 },
+        status: 201,
+        idempotencyKey: 'active-user-post-1',
+      },
+      {
+        path: '/api/users',
+        header: admin,
+        body: { email: 'post-new@demo.com', name: 'Post New', password: 'Demo@12345', role: 'staff' },
+        status: 201,
+      },
+    ];
+    for (const c of cases) {
+      let req = request(ctx.app).post(c.path).set('Authorization', c.header);
+      if (c.idempotencyKey) req = req.set('Idempotency-Key', c.idempotencyKey);
+      const res = await req.send(c.body);
+      expect(res.status, c.path).toBe(c.status);
+    }
+  });
+
+  it('token issued, then user disabled → 401 on the next request', async () => {
+    const id = addUser(ctx.db, { email: 'later-off@demo.com', role: 'staff' });
+    const header = authHeader('staff', id);
+    expect((await request(ctx.app).get('/api/categories').set('Authorization', header)).status).toBe(200);
+
+    ctx.db.prepare('UPDATE users SET is_active = 0 WHERE id = ?').run(id);
+
+    const res = await request(ctx.app).get('/api/categories').set('Authorization', header);
+    expect(res.status).toBe(401);
+    expect(res.body).toEqual({ error: 'UNAUTHORIZED' });
+  });
+
+  it('token for a user deleted after issuance → 401', async () => {
+    const id = addUser(ctx.db, { email: 'deleted@demo.com', role: 'staff' });
+    const header = authHeader('staff', id);
+    ctx.db.prepare('DELETE FROM users WHERE id = ?').run(id);
+
+    const res = await request(ctx.app).get('/api/products').set('Authorization', header);
+    expect(res.status).toBe(401);
+    expect(res.body).toEqual({ error: 'UNAUTHORIZED' });
   });
 });
 
