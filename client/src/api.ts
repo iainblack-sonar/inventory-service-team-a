@@ -48,8 +48,8 @@ interface Options {
   query?: Record<string, string | number | undefined | null>;
 }
 
-/** Call the API: attaches the Bearer token, returns JSON, throws ApiError on failure. A 401 (except on login) clears the session and fires an event. */
-export async function api<T>(path: string, opts: Options = {}): Promise<T> {
+/** Send a request: attaches the Bearer token, throws ApiError on failure. A 401 (except on login) clears the session and fires an event. */
+async function request(path: string, opts: Options): Promise<Response> {
   const url = new URL(BASE + path, window.location.origin);
   for (const [k, v] of Object.entries(opts.query ?? {})) {
     if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, String(v));
@@ -80,7 +80,19 @@ export async function api<T>(path: string, opts: Options = {}): Promise<T> {
     }
     throw new ApiError(res.status, code);
   }
+  return res;
+}
+
+/** Call the API: returns JSON, throws ApiError on failure. */
+export async function api<T>(path: string, opts: Options = {}): Promise<T> {
+  const res = await request(path, opts);
   return (await res.json()) as T;
+}
+
+/** Call the API and return the body as a Blob (for example a CSV file). Same auth and errors as api(). */
+export async function apiBlob(path: string, opts: Options = {}): Promise<Blob> {
+  const res = await request(path, opts);
+  return res.blob();
 }
 
 const MESSAGES: Record<string, string> = {

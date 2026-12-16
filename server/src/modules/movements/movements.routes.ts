@@ -5,10 +5,11 @@ import {
   createMovementSchema,
   idParamSchema,
   idempotencyKeySchema,
-  listMovementsQuerySchema,
+  parseMovementFilters,
 } from './movements.schema';
+import { movementsToCsv } from './movements.csv';
 import { paginationSchema } from '../../middleware/pagination';
-import { requireAuth } from '../auth/auth.middleware';
+import { requireAuth, requireRole } from '../auth/auth.middleware';
 import { AppError } from '../../middleware/errors';
 
 /**
@@ -46,8 +47,18 @@ export function movementsRouter(db: Database.Database) {
   });
 
   router.get('/movements', requireAuth, (req, res) => {
-    const { page, limit, type, from, to } = listMovementsQuerySchema.parse(req.query);
+    const { page, limit } = paginationSchema.parse(req.query);
+    const { type, from, to } = parseMovementFilters(req.query);
     res.json({ ...repo.listAll({ type, from, to, limit, offset: (page - 1) * limit }), page });
+  });
+
+  router.get('/movements/export', requireAuth, requireRole('admin', 'staff'), (req, res) => {
+    const filters = parseMovementFilters(req.query);
+    res.set({
+      'Content-Type': 'text/csv; charset=utf-8',
+      'Content-Disposition': 'attachment; filename="movements.csv"',
+    });
+    res.send(movementsToCsv(repo.exportAll(filters)));
   });
 
   return router;

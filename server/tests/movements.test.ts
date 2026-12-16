@@ -1,4 +1,5 @@
 import request from 'supertest';
+import jwt from 'jsonwebtoken';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { makeApp, addUser, addProduct, authHeader } from './helpers';
 
@@ -216,5 +217,101 @@ describe('GET movements', () => {
   it('/movements: missing token → 401', async () => {
     const res = await request(ctx.app).get('/api/movements');
     expect(res.status).toBe(401);
+  });
+});
+
+describe('GET /movements/export', () => {
+  let keySeq = 0;
+  /** The ledger forbids UPDATE, so backdated rows are inserted with an explicit created_at. */
+  const insertAt = (
+    created_at: string,
+    o: { type?: 'IN' | 'OUT' | 'ADJUST'; quantity?: number; reason?: string } = {},
+  ) => {
+    ctx.db
+      .prepare(
+        `INSERT INTO stock_movements
+           (product_id, type, quantity_change, quantity_after, reason, idempotency_key, created_by, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(pid, o.type ?? 'IN', o.quantity ?? 1, 10, o.reason ?? null, `seed-${++keySeq}`, staffId, created_at);
+  };
+  const exportCsv = (query = '', auth: string | null = staff) => {
+    const req = request(ctx.app).get(`/api/movements/export${query}`);
+    if (auth) req.set('Authorization', auth);
+    return req;
+  };
+  const lines = (text: string) => text.trimEnd().split('\n');
+  const reasons = (text: string) => lines(text).slice(1).map((l) => l.split(',')[5]);
+
+  it('200 → exact CSV headers, header row, and newest first', async () => {
+    await move({ type: 'IN', quantity: 1, reason: 'first' }, 'e1');
+    await move({ type: 'IN', quantity: 2, reason: 'second' }, 'e2');
+    const res = await exportCsv();
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toBe('text/csv; charset=utf-8');
+    expect(res.headers['content-disposition']).toBe('attachment; filename="movements.csv"');
+    expect(lines(res.text)[0]).toBe('id,product_id,type,quantity_change,quantity_after,reason,created_by,created_at');
+    expect(reasons(res.text)).toEqual(['second', 'first']);
+  });
+
+  it('type filter returns only matching rows', async () => {
+    await move({ type: 'IN', quantity: 1 }, 'f1');
+    await move({ type: 'OUT', quantity: 1 }, 'f2');
+    const res = await exportCsv('?type=OUT');
+    expect(res.status).toBe(200);
+    expect(lines(res.text)).toHaveLength(2);
+    expect(lines(res.text)[1]).toContain(',OUT,');
+  });
+
+  it('from and to filter by date, and to includes the whole day', async () => {
+    insertAt('2026-03-09 23:59:59', { reason: 'before' });
+    insertAt('2026-03-10 00:00:00', { reason: 'start' });
+    insertAt('2026-03-10 23:30:00', { reason: 'late' });
+    insertAt('2026-03-11 00:00:00', { reason: 'after' });
+
+    expect(reasons((await exportCsv('?from=2026-03-10&to=2026-03-10')).text)).toEqual(['late', 'start']);
+    expect(reasons((await exportCsv('?from=2026-03-11')).text)).toEqual(['after']);
+    expect(reasons((await exportCsv('?to=2026-03-09')).text)).toEqual(['before']);
+  });
+
+  it('malformed date, unknown type, or from > to → 400 VALIDATION', async () => {
+    for (const q of ['from=today', 'to=2026-02-31', 'type=XYZ', 'from=2026-12-01&to=2026-01-01']) {
+      const res = await exportCsv(`?${q}`);
+      expect(res.status).toBe(400);
+      expect(res.body).toEqual({ error: 'VALIDATION' });
+    }
+  });
+
+  it('missing token → 401', async () => {
+    const res = await exportCsv('', null);
+    expect(res.status).toBe(401);
+    expect(res.body).toEqual({ error: 'UNAUTHORIZED' });
+  });
+
+  it('role below Staff → 403', async () => {
+    const viewer = `Bearer ${jwt.sign({ role: 'viewer' }, process.env.JWT_SECRET!, { subject: String(staffId), expiresIn: '1h' })}`;
+    const res = await exportCsv('', viewer);
+    expect(res.status).toBe(403);
+    expect(res.body).toEqual({ error: 'FORBIDDEN' });
+  });
+
+  it('reason with commas, quotes and newlines is quoted and escaped', async () => {
+    await move({ type: 'IN', quantity: 1, reason: 'a, "b"\nc' }, 'q1');
+    const res = await exportCsv();
+    expect(res.text).toContain(`,"a, ""b""\nc",${staffId},`);
+  });
+
+  it('reason starting with each prefix character is neutralized', async () => {
+    const prefixes = ['=', '+', '-', '@', '\t', '\r'];
+    for (const c of prefixes) insertAt('2026-03-10 10:00:00', { reason: `${c}x` });
+    const res = await exportCsv();
+    for (const c of prefixes) expect(res.text).toContain(`'${c}x`);
+  });
+
+  it('negative quantity_change is not prefixed', async () => {
+    await move({ type: 'ADJUST', quantity: -2, reason: 'count' }, 'n1', admin);
+    const res = await exportCsv();
+    expect(res.text).toContain(`,ADJUST,-2,3,count,${adminId},`);
+    expect(res.text).not.toContain("'-2");
   });
 });
