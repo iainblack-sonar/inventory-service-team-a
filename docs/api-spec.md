@@ -341,3 +341,31 @@ Paginated list endpoints accept `page` (default `1`) and `limit` (default `20`, 
   }
   ```
 * **Possible Error Codes**: `400`, `401`
+
+---
+
+### 13. GET /api/movements/export
+* **Method**: `GET`
+* **Access**: Staff+ (Admin, Staff)
+* **Query Parameters** (same meaning and validation as `GET /api/movements`; there is no `page` or `limit`):
+  * `type` (string, optional): `IN`, `OUT` or `ADJUST`
+  * `from` (string, optional): Start date (`YYYY-MM-DD`)
+  * `to` (string, optional): End date (`YYYY-MM-DD`), inclusive for the whole UTC day; must not be earlier than `from`
+* **Note**: Returns every matching movement, newest first. There is no pagination and no row cap.
+* **Successful Response**:
+  * **200 OK**: CSV file.
+    * Headers: `Content-Type: text/csv; charset=utf-8` and `Content-Disposition: attachment; filename="movements.csv"`
+    * Body: a header row, then one row per movement:
+      ```csv
+      id,product_id,type,quantity_change,quantity_after,reason,created_by,created_at
+      101,1,IN,5,15,Additional stock received,1,2026-10-27 13:00:00
+      ```
+* **CSV format**:
+  * Rows end with `\n`. Every row has the 8 columns in the header order.
+  * A field that contains `,`, `"`, `\n` or `\r` is wrapped in double quotes, and inner double quotes are doubled.
+  * For `reason` and `created_by` only, a value that starts with `=`, `+`, `-`, `@`, tab or CR gets a leading `'`. Numeric fields are never changed, so a negative `quantity_change` stays as is.
+  * A missing `reason` or `created_by` is an empty field.
+* **Possible Error Codes**:
+  * `400 Bad Request`: Malformed `from` or `to`, unknown `type`, or `from` later than `to`. Body: `{"error": "VALIDATION"}`.
+  * `401 Unauthorized`: Authentication is required.
+  * `403 Forbidden`: The user's role is below Staff.

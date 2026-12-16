@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { paginationSchema } from '../../middleware/pagination';
 
 const MAX_QTY = 1_000_000;
 const optionalReason = z.string().trim().max(255).optional();
@@ -30,10 +29,16 @@ const isRealDate = (s: string) => {
 };
 const dateStr = z.string().refine(isRealDate, 'Use the YYYY-MM-DD format');
 
-export const listMovementsQuerySchema = paginationSchema
-  .extend({
+const movementFilterSchema = z
+  .object({
     type: z.enum(['IN', 'OUT', 'ADJUST']).optional(),
     from: dateStr.optional(),
     to: dateStr.optional(),
   })
   .refine((q) => !q.from || !q.to || q.from <= q.to, 'from must be earlier than or equal to to');
+
+/**
+ * Filters shared by GET /movements and GET /movements/export. Unknown keys (such as page) are ignored.
+ * Throws ZodError on invalid input, which the error handler turns into 400 VALIDATION.
+ */
+export const parseMovementFilters = (query: unknown) => movementFilterSchema.parse(query);

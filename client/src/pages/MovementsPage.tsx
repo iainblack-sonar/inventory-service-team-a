@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { api, errorMessage } from '../api';
+import { api, apiBlob, errorMessage } from '../api';
 import type { Movement, MovementType, Paged } from '../types';
 
 function formatDate(dateStr: string) {
@@ -56,6 +56,35 @@ export default function MovementsPage() {
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [page, setPage] = useState(1);
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState('');
+
+  // Call GET /movements/export with the current filters and save the CSV
+  const handleExport = async () => {
+    setExporting(true);
+    setExportError('');
+    try {
+      const blob = await apiBlob('/movements/export', {
+        query: {
+          type: type || undefined,
+          from: from || undefined,
+          to: to || undefined,
+        },
+      });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'movements.csv';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      setExportError(errorMessage(e));
+    } finally {
+      setExporting(false);
+    }
+  };
 
   // Call GET /movements
   const {
@@ -173,7 +202,21 @@ export default function MovementsPage() {
             </button>
           </div>
         )}
+
+        {/* Export CSV button */}
+        <div className="md:self-end md:ml-auto">
+          <button
+            type="button"
+            onClick={handleExport}
+            disabled={exporting}
+            className="w-full md:w-auto px-3 py-2 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg transition-colors"
+          >
+            Export CSV
+          </button>
+        </div>
       </div>
+
+      {exportError && <p className="text-sm text-red-600">{exportError}</p>}
 
       {/* Error state */}
       {isError && (

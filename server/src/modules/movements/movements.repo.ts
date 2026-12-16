@@ -106,5 +106,18 @@ export function createMovementsRepo(db: Database.Database) {
         .all(...params, f.limit, f.offset) as Movement[];
       return { items, total };
     },
+
+    /** All matching movements, newest first, with no paging. `to` is inclusive for the whole UTC day. */
+    exportAll(f: { type?: MovementType; from?: string; to?: string }) {
+      const where: string[] = [];
+      const params: unknown[] = [];
+      if (f.type) { where.push('type = ?'); params.push(f.type); }
+      if (f.from) { where.push('date(created_at) >= ?'); params.push(f.from); }
+      if (f.to) { where.push("datetime(created_at) < datetime(?, '+1 day')"); params.push(f.to); }
+      const w = where.length ? `WHERE ${where.join(' AND ')}` : '';
+      return db
+        .prepare(`SELECT ${COLS} FROM stock_movements ${w} ORDER BY id DESC`)
+        .all(...params) as Movement[];
+    },
   };
 }
