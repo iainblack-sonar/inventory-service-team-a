@@ -1,6 +1,6 @@
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { openDb, applySchema } from './db/connection';
+import { openDb, applySchema, migrateCategoriesNocase } from './db/connection';
 import { seedDemo } from './db/seedData';
 import { createApp } from './app';
 import { jwtSecret } from './config';
@@ -10,6 +10,7 @@ jwtSecret(); // Fail immediately at startup if JWT_SECRET is missing.
 const db = openDb();
 const hasTables = db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'users'").get();
 if (!hasTables) applySchema(db);
+migrateCategoriesNocase(db); // Upgrades databases created before category names became case-insensitive.
 
 // Demo: free-host disks are cleared on restart, so create sample data when the database is empty.
 if (process.env.AUTO_SEED === '1') {
