@@ -42,7 +42,7 @@ export function seedDemo(db: Database.Database, password = process.env.SEED_PASS
     const addCat = db.prepare('INSERT OR IGNORE INTO categories (name) VALUES (?)');
     for (const c of CATEGORIES) addCat.run(c);
 
-    const catId = db.prepare('SELECT id FROM categories WHERE name = ?');
+    const catId = db.prepare('SELECT id FROM categories WHERE name = ? COLLATE NOCASE');
     const addProduct = db.prepare(
       'INSERT OR IGNORE INTO products (sku, name, category_id, min_quantity) VALUES (?, ?, ?, ?)',
     );

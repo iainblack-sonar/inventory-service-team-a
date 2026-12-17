@@ -18,7 +18,7 @@ export function createCategoriesRepo(db: Database.Database) {
       try {
         return insert.get(name) as Category;
       } catch (e: any) {
-        // Duplicate name (the name column is UNIQUE) returns 409.
+        // Duplicate name (the name column is UNIQUE COLLATE NOCASE) returns 409.
         if (e.code === 'SQLITE_CONSTRAINT_UNIQUE') throw new AppError('CONFLICT');
         throw e;
       }
